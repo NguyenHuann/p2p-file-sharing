@@ -22,7 +22,7 @@ Các máy dùng cùng cổng UDP (mặc định **8888**) và kết nối cùng 
 ## Sử dụng
 
 1. Mở ứng dụng trên các máy. Danh sách peer tự cập nhật; máy không phát tín hiệu trong 15 giây sẽ được loại bỏ. Các máy trùng tên vẫn phân biệt theo IP và cổng.
-2. **Chia sẻ file / File của tôi:** chọn hoặc kéo thả file/thư mục. Các mục này được chuẩn bị trên luồng nền và công bố để máy khác tìm. Việc chọn file không tự gửi và không tạo lịch sử thành công.
+2. **Chia sẻ file / File của tôi:** chọn hoặc kéo thả file/thư mục. Nếu chọn từ Trang chủ, ứng dụng tự chuyển sang Chia sẻ file để bạn chọn máy đích và bấm Gửi. Các mục này được chuẩn bị trên luồng nền và công bố để máy khác tìm. Việc chọn file không tự gửi và không tạo lịch sử thành công.
 3. **Gửi:** chọn máy nhận trong trang Chia sẻ file và bấm Gửi. Các mục trong cùng lượt được gửi lần lượt.
 4. **Tìm kiếm file:** nhập từ khóa và bấm Tìm kiếm. Kết quả đến từ các máy đang chia sẻ thật. Chọn một kết quả và bấm Tải file đã chọn. Ứng dụng tìm các peer có cùng nội dung và dùng tối đa bốn worker tải các mảnh song song; nguồn lỗi được thay bằng nguồn khác.
 5. **Tạm dừng / tiếp tục:** nút `Ⅱ / ▶` ở ô truyền tải. Nút `×` dừng lượt truyền và giữ các mảnh đã xác minh. Dừng nhận một file không đóng dịch vụ nhận các file tiếp theo.

@@ -1239,6 +1239,9 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
     }
     refreshShareList();
     listener.onFilesSelected(new ArrayList<>(pendingFiles));
+    if (!files.isEmpty() && pnlBody.isVisible()) {
+        showPage("share");
+    }
 }
     private void customizeUI() {
         setNetworkAvailable(false);
