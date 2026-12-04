@@ -2,6 +2,7 @@ package com.mycompany.p2pfilesharing.gui;
 
 import java.io.File;
 import java.util.List;
+import com.mycompany.p2pfilesharing.model.SharedFile;
 
 /**
  * Cầu nối giữa GIAO DIỆN và phần MẠNG (UDP/TCP).
@@ -30,7 +31,7 @@ public interface MainFrameListener {
     /** Bấm nút làm mới danh sách peer. */
     default void onRefreshPeers() { }
     default void onSearchFile(String keyword) {}
-    default void onDownloadFile(String fileName, String peerName) {}
+    default void onDownloadRequested(SharedFile file) {}
     default void onSendMessage(String peerName, String text) {}
     default void onSettingsChanged(String pcName, int port, java.io.File saveFolder) {}
 }

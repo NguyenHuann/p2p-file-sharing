@@ -19,10 +19,11 @@ public class BroadcastReceiver implements Runnable {
     private final int udpPort;
 
     // Tên máy hiện tại
-    private final String ownPeerName;
+    private volatile String ownPeerName;
 
     // Cổng TCP của máy hiện tại
-    private final int ownTcpPort;
+    private volatile int ownTcpPort;
+    private final java.util.Set<Integer> ownPorts = ConcurrentHashMap.newKeySet();
 
     // Danh sách các Peer đang được phát hiện
     private final Map<String, Peer> peerMap =
@@ -38,6 +39,20 @@ public class BroadcastReceiver implements Runnable {
 
     // Callback để thông báo khi danh sách Peer thay đổi
     private Consumer<List<Peer>> onPeerListChanged;
+    private Consumer<String> onError = message -> { };
+
+    public void updateIdentity(String name, int port) {
+        ownPeerName = name; ownTcpPort = port; ownPorts.add(port);
+        peerMap.entrySet().removeIf(entry -> {
+            try {
+                InetAddress address = InetAddress.getByName(entry.getValue().getIpAddress());
+                return ownPorts.contains(entry.getValue().getTcpPort())
+                        && (address.isLoopbackAddress() || java.net.NetworkInterface.getByInetAddress(address) != null);
+            } catch (Exception ignored) { return false; }
+        });
+        notifyPeerListChanged();
+    }
+    public void setOnError(Consumer<String> callback) { onError = callback; }
 
     public BroadcastReceiver(
             String ownPeerName,
@@ -46,6 +61,7 @@ public class BroadcastReceiver implements Runnable {
     ) {
         this.ownPeerName = ownPeerName;
         this.ownTcpPort = ownTcpPort;
+        ownPorts.add(ownTcpPort);
         this.udpPort = udpPort;
         this.running = false;
     }
@@ -132,6 +148,7 @@ public class BroadcastReceiver implements Runnable {
         } catch (SocketException e) {
 
             if (running) {
+                onError.accept(e.getMessage());
                 System.err.println(
                         "[UDP RECEIVER] Lỗi Socket: "
                                 + e.getMessage()
@@ -141,6 +158,7 @@ public class BroadcastReceiver implements Runnable {
         } catch (Exception e) {
 
             if (running) {
+                onError.accept(e.getMessage());
                 System.err.println(
                         "[UDP RECEIVER] Lỗi: "
                                 + e.getMessage()
@@ -174,7 +192,6 @@ public class BroadcastReceiver implements Runnable {
             }
 
             String peerName = parts[1].trim();
-            String advertisedIp = parts[2].trim();
             int tcpPort = Integer.parseInt(parts[3].trim());
 
             if (peerName.isEmpty()
@@ -188,8 +205,8 @@ public class BroadcastReceiver implements Runnable {
                     senderAddress.getHostAddress();
 
             // Bỏ qua thông điệp của chính máy hiện tại
-            if (peerName.equals(ownPeerName)
-                    && tcpPort == ownTcpPort) {
+            if (ownPorts.contains(tcpPort)
+                    && (senderAddress.isLoopbackAddress() || java.net.NetworkInterface.getByInetAddress(senderAddress) != null)) {
                 return;
             }
 

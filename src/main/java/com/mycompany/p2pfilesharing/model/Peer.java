@@ -23,6 +23,18 @@ public class Peer {
         this.lastSeenTime = System.currentTimeMillis();
     }
 
+    public Peer(String message) {
+        String[] parts = message.split("\\|", -1);
+        if (parts.length != 4 || !"PEER".equals(parts[0])) throw new IllegalArgumentException("Thông điệp PEER không hợp lệ");
+        peerName = parts[1].trim(); ipAddress = parts[2].trim(); tcpPort = Integer.parseInt(parts[3].trim());
+        if (peerName.isEmpty() || ipAddress.isEmpty() || tcpPort < 1 || tcpPort > 65535)
+            throw new IllegalArgumentException("Thông tin peer không hợp lệ");
+        isOnline = true; sharedFiles = new ArrayList<>(); lastSeenTime = System.currentTimeMillis();
+    }
+
+    public String key() { return ipAddress + ":" + tcpPort; }
+    public String displayName() { return peerName + " (" + key() + ")"; }
+
     // Cập nhật thời gian nhận được tín hiệu mới
     public void updateLastSeen() {
         this.lastSeenTime = System.currentTimeMillis();

@@ -118,9 +118,11 @@ public class ZipUtils {
     private static void compressRecursive(File fileToZip, String entryPath, ZipOutputStream zos,
                                           String canonicalZipPath, ZipProgressListener listener,
                                           int[] counter, int totalCount) throws IOException {
-        if (fileToZip == null || !fileToZip.exists() || fileToZip.isHidden()) {
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Đã hủy nén thư mục");
+        if (fileToZip == null || !fileToZip.exists()) {
             return;
         }
+        if (java.nio.file.Files.isSymbolicLink(fileToZip.toPath())) throw new IOException("Không nén liên kết tượng trưng: " + fileToZip);
 
         // Phòng chống đệ quy nén chính file .zip đích nếu file zip được tạo bên trong thư mục nguồn
         if (fileToZip.getCanonicalPath().equals(canonicalZipPath)) {
@@ -141,10 +143,10 @@ public class ZipUtils {
             zos.closeEntry();
 
             File[] children = fileToZip.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    compressRecursive(child, dirEntryName + child.getName(), zos, canonicalZipPath, listener, counter, totalCount);
-                }
+            if (children == null) throw new IOException("Không đọc được thư mục: " + fileToZip);
+            java.util.Arrays.sort(children, java.util.Comparator.comparing(File::getName));
+            for (File child : children) {
+                compressRecursive(child, dirEntryName + child.getName(), zos, canonicalZipPath, listener, counter, totalCount);
             }
         } else {
             // Nén file thường
@@ -158,6 +160,7 @@ public class ZipUtils {
                 int length;
                 long bytesFileProcessed = 0;
                 while ((length = fis.read(buffer)) >= 0) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Đã hủy nén thư mục");
                     zos.write(buffer, 0, length);
                     bytesFileProcessed += length;
                     if (listener != null) {
@@ -202,6 +205,7 @@ public class ZipUtils {
         try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
             ZipEntry zipEntry = zis.getNextEntry();
             while (zipEntry != null) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Đã hủy giải nén");
                 count++;
                 if (listener != null) {
                     listener.onEntry(zipEntry.getName(), count, -1);
@@ -224,6 +228,7 @@ public class ZipUtils {
                         int len;
                         long entryBytes = 0;
                         while ((len = zis.read(buffer)) > 0) {
+                            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Đã hủy giải nén");
                             fos.write(buffer, 0, len);
                             entryBytes += len;
                             if (listener != null) {
@@ -276,6 +281,7 @@ public class ZipUtils {
      */
     public static int countFiles(File file) {
         if (file == null || !file.exists()) return 0;
+        if (java.nio.file.Files.isSymbolicLink(file.toPath())) return 0;
         if (file.isFile()) return 1;
         int count = 1; // bản thân thư mục
         File[] children = file.listFiles();

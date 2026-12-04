@@ -47,7 +47,8 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import javax.swing.JWindow;
 import javax.swing.Timer;
-import java.time.LocalDateTime;
+import com.mycompany.p2pfilesharing.model.SharedFile;
+import com.mycompany.p2pfilesharing.model.Peer;
 
 
 public class MainFrameUI extends javax.swing.JFrame {
@@ -56,7 +57,6 @@ public class MainFrameUI extends javax.swing.JFrame {
 
     private MainFrameListener listener = new MainFrameListener() { };
     private List<File> pendingFiles = new ArrayList<>();
-    private javax.swing.Timer demoTimer;
     private final CardLayout cardLayout = new CardLayout();
 private final JPanel pnlCards = new JPanel(cardLayout);
 private JComboBox<String> cboSharePeer, cboMsgPeer;
@@ -66,14 +66,15 @@ private JTextField txtSearch, txtSetName, txtSetFolder, txtMsg;
 private JSpinner spnPort;
 private JTextArea txtChat;
 private boolean transfer1Paused = false;
-private boolean transfer1Completed = false;
-
-private boolean transfer2Stopped = false;
-private boolean transfer2Completed = false;
+private boolean transfer2Paused = false;
 private final boolean[] slotBusy = new boolean[3];
 private int statFilesDone = 0;  
 private int statSending = 0; 
 private int statReceiving = 0;
+private final boolean[] transferSending = new boolean[3];
+private final long[] transferGeneration = new long[3];
+private final String[] transferPeers = {"", "", ""};
+private final List<SharedFile> searchEntries = new ArrayList<>();
     /**
      * Creates new form MainFrameUI
      */
@@ -996,77 +997,11 @@ private int statReceiving = 0;
     }//GEN-LAST:event_btnMenuShareActionPerformed
 
     private void btnTransfer1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTransfer1ActionPerformed
-
-    String fileName = lblTransfer1Name.getText();
-    if (transfer1Completed) {
-        addLog("File đã truyền thành công, không thể tạm dừng.");
-        return;
-    }
-
-    if (!transfer1Paused) {
-        transfer1Paused = true;
-
-        lblTransfer1State.setText("Đã tạm dừng");
-        lblTransfer1State.setForeground(
-            new java.awt.Color(230, 150, 40)
-        );
-
-        btnTransfer1.setIcon(null);
-        btnTransfer1.setText("▶");
-        btnTransfer1.setToolTipText("Tiếp tục truyền file");
-
-        addLog("Đã tạm dừng truyền file: " + fileName);
-
-    } else {
-        transfer1Paused = false;
-
-        lblTransfer1State.setText("Đang tiếp tục...");
-        lblTransfer1State.setForeground(
-            new java.awt.Color(91, 123, 240)
-        );
-
-       btnTransfer1.setIcon(null);
-        btnTransfer1.setText("Ⅱ");
-        btnTransfer1.setToolTipText("Tạm dừng truyền file");
-
-        addLog("Tiếp tục truyền file: " + fileName);
-    }
-
-    listener.onPauseResume(1);
-
+        if (slotBusy[1]) listener.onPauseResume(1);
     }//GEN-LAST:event_btnTransfer1ActionPerformed
 
     private void btnTransfer2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTransfer2ActionPerformed
-     if (transfer2Stopped || transfer2Completed) {
-        return;
-    }
-    String fileName = lblTransfer2Name.getText();
-    transfer2Stopped = true;
-
-    lblTransfer2State.setText("Đã dừng truyền file");
-    lblTransfer2State.setForeground(
-        new java.awt.Color(220, 70, 70)
-    );
-
-    prgTransfer2.setForeground(
-        new java.awt.Color(220, 70, 70)
-    );
-
-    btnTransfer2.setEnabled(false);
-
-    addLog("Đã dừng truyền file: " + fileName);
-
-    listener.onStop(2);
-
-    Timer removeStopped = new Timer(2000, ev -> {
-        pnlTransferItems.remove(pnlTransfer2);
-        pnlTransferItems.revalidate();
-        pnlTransferItems.repaint();
-        pnlTransfers.revalidate();
-        pnlTransfers.repaint();
-    });
-    removeStopped.setRepeats(false);
-    removeStopped.start();
+        if (slotBusy[2]) listener.onPauseResume(2);
     }//GEN-LAST:event_btnTransfer2ActionPerformed
 
     // ==================================================================
@@ -1075,7 +1010,7 @@ private int statReceiving = 0;
 
     /** Đăng ký nơi nhận sự kiện từ giao diện. */
     public void setListener(MainFrameListener l) {
-        this.listener = (l != null) ? l : new MainFrameListener() { };
+        ui(() -> this.listener = (l != null) ? l : new MainFrameListener() { });
     }
 
     /** Thêm 1 dòng vào khung trạng thái (JTextArea txtLog), tự cuộn xuống cuối. */
@@ -1110,34 +1045,37 @@ private int statReceiving = 0;
         });
     }
 
-    /** Thêm máy mới, hoặc cập nhật nếu đã có (so theo tên máy). lastActive vd "00:00:12". */
+    /** Thêm/cập nhật máy theo IP và cổng, cho phép các máy trùng tên. */
     public void addOrUpdatePeer(String name, String ip, int port, String lastActive) {
         ui(() -> {
             DefaultTableModel m = (DefaultTableModel) tblPeers.getModel();
             Object[] row = {name, ip, String.valueOf(port), "Online", lastActive};
             for (int i = 0; i < m.getRowCount(); i++) {
-                if (name.equals(m.getValueAt(i, 0))) {
+                if (ip.equals(m.getValueAt(i, 1)) && String.valueOf(port).equals(m.getValueAt(i, 2))) {
                     for (int c = 0; c < row.length; c++) {
                         m.setValueAt(row[c], i, c);
                     }
+                    refreshPeerCombos();
                     return;
                 }
             }
             m.addRow(row);
-                   refreshPeerCount();
+            refreshPeerCount();
+            refreshPeerCombos();
         });
     }
 
     /** Xóa 1 máy (khi máy đó offline). */
-    public void removePeer(String name) {
+    public void removePeer(String endpoint) {
         ui(() -> {
             DefaultTableModel m = (DefaultTableModel) tblPeers.getModel();
             for (int i = m.getRowCount() - 1; i >= 0; i--) {
-                if (name.equals(m.getValueAt(i, 0))) {
+                if (endpoint.equals(m.getValueAt(i, 1) + ":" + m.getValueAt(i, 2))) {
                     m.removeRow(i);
                 }
             }
             refreshPeerCount();
+            refreshPeerCombos();
         });
     }
 
@@ -1146,6 +1084,7 @@ private int statReceiving = 0;
         ui(() -> {
             ((DefaultTableModel) tblPeers.getModel()).setRowCount(0);
             refreshPeerCount();
+            refreshPeerCombos();
         });
     }
 
@@ -1156,155 +1095,75 @@ private int statReceiving = 0;
      * @param percent 0..100
      * @param sizeText vd "4.8 MB / 7.1 MB  ·  00:00:12"
      */
-   public void showTransfer(int slot, String fileName, boolean sending, int percent, String sizeText, String peerName) {
-    // Xử lý phần trăm trước khi đưa vào lambda
-    final int progress;
-
-    if (percent < 0) {
-        progress = 0;
-    } else if (percent > 100) {
-        progress = 100;
-    } else {
-        progress = percent;
-    }
-
-    ui(() -> {
-
-        if (slot != 1 && slot != 2) {
-            return;
-        }
-
-        // Lấy các thành phần giao diện
-        javax.swing.JProgressBar bar;
-        javax.swing.JLabel name;
-        javax.swing.JLabel state;
-        javax.swing.JLabel size;
-
-        if (slot == 1) {
-            bar = prgTransfer1;
-            name = lblTransfer1Name;
-            state = lblTransfer1State;
-            size = lblTransfer1Size;
-        } else {
-            bar = prgTransfer2;
-            name = lblTransfer2Name;
-            state = lblTransfer2State;
-            size = lblTransfer2Size;
-        }
-
-        // Kiểm tra file mới
-        if (!name.getText().equals(fileName)) {
-            restoreTransferPanel(slot);  
-            if (slot == 1) {
-                transfer1Paused = false;
-                transfer1Completed = false;
-
-                btnTransfer1.setText("Ⅱ");
-                btnTransfer1.setEnabled(true);
-
-            } else {
-                transfer2Stopped = false;
-                transfer2Completed = false;
-
-                btnTransfer2.setEnabled(true);
-            }
-
-            bar.setForeground(new java.awt.Color(122, 103, 245));
-        }
-
-        name.setText(fileName);
-        bar.setValue(progress);
-        size.setText(sizeText);
-
-        // Nếu đang tạm dừng
-        if (slot == 1 && transfer1Paused) {
-            state.setText("Đã tạm dừng");
-            state.setForeground(new java.awt.Color(230, 150, 40));
-            return;
-        }
-
-        // Nếu đã dừng
-        if (slot == 2 && transfer2Stopped) {
-            state.setText("Đã dừng truyền file");
-            state.setForeground(new java.awt.Color(220, 70, 70));
-            return;
-        }
-
-        // Nếu truyền file hoàn tất
-        if (progress >= 100) {
-
-    state.setText("✓ Truyền file thành công!");
-    state.setForeground(new Color(35, 160, 100));
-
-    bar.setForeground(new Color(35, 180, 110));
-
-    boolean justCompleted = false;
-
-    if (slot == 1 && !transfer1Completed) {
-        transfer1Completed = true;
-        justCompleted = true;
-        btnTransfer1.setEnabled(false);
-
-    } else if (slot == 2 && !transfer2Completed) {
-        transfer2Completed = true;
-        justCompleted = true;
-        btnTransfer2.setEnabled(false);
-    }
-
-    // Chỉ lưu lịch sử và thông báo một lần
-    if (justCompleted) {
-
-        String direction = sending ? "Gửi" : "Nhận";
-
-        // 1. Ghi vào nhật ký
-        addLog("✓ " + direction
-                + " file thành công: " + fileName);
-
-        // 2. Lưu vào lịch sử truyền tải
-                addTransferRecord(
-                fileName,
-                direction,
-                peerName,
-                "Thành công"
-        );
-
-        // 3. Hiện thông báo thành công
-        showSuccessToast(
-                "Đã truyền tải file thành công!"
-        );
-
-        // 4. Xóa ô truyền tải sau 1,8 giây
-        final JPanel completedPanel =
-                (slot == 1) ? pnlTransfer1 : pnlTransfer2;
-
-        Timer removeTimer = new Timer(1800, e -> {
-
-            pnlTransferItems.remove(completedPanel);
-
-            pnlTransferItems.revalidate();
-            pnlTransferItems.repaint();
-
-            pnlTransfers.revalidate();
-            pnlTransfers.repaint();
+    public void showTransfer(int slot, String fileName, boolean sending, int percent, String sizeText, String peerName) {
+        ui(() -> {
+            if (slot != 1 && slot != 2) return;
+            JProgressBar bar = slot == 1 ? prgTransfer1 : prgTransfer2;
+            JLabel state = slot == 1 ? lblTransfer1State : lblTransfer2State;
+            (slot == 1 ? lblTransfer1Name : lblTransfer2Name).setText(fileName);
+            (slot == 1 ? lblTransfer1Size : lblTransfer2Size).setText(sizeText);
+            bar.setValue(Math.max(0, Math.min(100, percent)));
+            if ((slot == 1 && transfer1Paused) || (slot == 2 && transfer2Paused)) return;
+            state.setText(percent >= 100 ? "Đang xác minh dữ liệu..." : (sending ? "Đang gửi... (" : "Đang nhận... (") + percent + "%)");
+            state.setForeground(new Color(91, 123, 240));
         });
-
-        removeTimer.setRepeats(false);
-        removeTimer.start();
     }
 
-    return;
-}
+    public void beginTransfer(int slot, String name, boolean sending, String peer) {
+        ui(() -> {
+            if (!slotBusy[slot]) {
+                slotBusy[slot] = true;
+                if (sending) statSending++; else statReceiving++;
+            }
+            transferGeneration[slot]++;
+            transferSending[slot] = sending; transferPeers[slot] = peer;
+            if (slot == 1) transfer1Paused = false;
+            else transfer2Paused = false;
+            RoundButton button = slot == 1 ? btnTransfer1 : btnTransfer2;
+            button.setIcon(null); button.setText("Ⅱ"); button.setToolTipText("Tạm dừng / tiếp tục"); button.setEnabled(true);
+            (slot == 1 ? prgTransfer1 : prgTransfer2).setForeground(new Color(122, 103, 245));
+            restoreTransferPanel(slot); showTransfer(slot, name, sending, 0, "", peer); updateStats();
+        });
+    }
 
-        // Đang truyền file
-        state.setText(
-                (sending ? "Đang gửi... (" : "Đang nhận... (")
-                + progress + "%)"
-        );
+    public void setTransferPaused(int slot, boolean paused) {
+        ui(() -> {
+            if (slot == 1) transfer1Paused = paused; else transfer2Paused = paused;
+            (slot == 1 ? btnTransfer1 : btnTransfer2).setText(paused ? "▶" : "Ⅱ");
+            (slot == 1 ? lblTransfer1State : lblTransfer2State).setText(paused ? "Đã tạm dừng" : "Đang tiếp tục...");
+        });
+    }
 
-        state.setForeground(new java.awt.Color(91, 123, 240));
-
-    });
-}
+    public void completeTransfer(int slot, String fileName) {
+        finishTransfer(slot, fileName, "Thành công", true);
+    }
+    public void failTransfer(int slot, String fileName, String reason, boolean stopped) {
+        addLog((stopped ? "Đã dừng: " : "Lỗi: ") + fileName + " — " + reason);
+        finishTransfer(slot, fileName, stopped ? "Đã dừng" : "Lỗi", false);
+    }
+    private void finishTransfer(int slot, String fileName, String status, boolean success) {
+        ui(() -> {
+            if (!slotBusy[slot]) return;
+            addTransferRecord(fileName, transferSending[slot] ? "Gửi" : "Nhận", transferPeers[slot], status);
+            releaseSlot(slot);
+            if (success) { statFilesDone++; updateStats(); addLog("Đã xác minh và hoàn tất: " + fileName); showSuccessToast("Đã truyền tải file thành công!"); }
+            (slot == 1 ? lblTransfer1State : lblTransfer2State).setText(status);
+            (slot == 1 ? lblTransfer1State : lblTransfer2State).setForeground(success ? new Color(35, 160, 100) : new Color(220, 70, 70));
+            (slot == 1 ? btnTransfer1 : btnTransfer2).setEnabled(false);
+            if (success) (slot == 1 ? prgTransfer1 : prgTransfer2).setValue(100);
+            long generation = transferGeneration[slot];
+            Timer timer = new Timer(1800, e -> { if (generation == transferGeneration[slot] && !slotBusy[slot]) clearTransfer(slot); });
+            timer.setRepeats(false); timer.start();
+        });
+    }
+    private void releaseSlot(int slot) {
+        if (slotBusy[slot]) {
+            slotBusy[slot] = false;
+            if (transferSending[slot]) statSending = Math.max(0, statSending - 1);
+            else statReceiving = Math.max(0, statReceiving - 1);
+            updateStats();
+        }
+    }
 
     /** Đưa ô truyền tải trở lại giao diện nếu đã bị xóa. */
     private void restoreTransferPanel(int slot) {
@@ -1330,8 +1189,14 @@ private int statReceiving = 0;
 
     /** Đưa ô truyền tải về trạng thái rảnh. */
     public void clearTransfer(int slot) {
-                showTransfer(slot, "(trống)", true, 0, "", "—");
-        ui(() -> ((slot == 1) ? lblTransfer1State : lblTransfer2State).setText("Chưa có truyền tải"));
+        ui(() -> {
+            releaseSlot(slot);
+            (slot == 1 ? lblTransfer1Name : lblTransfer2Name).setText("(trống)");
+            (slot == 1 ? lblTransfer1State : lblTransfer2State).setText("Chưa có truyền tải");
+            (slot == 1 ? prgTransfer1 : prgTransfer2).setValue(0);
+            pnlTransferItems.remove(slot == 1 ? pnlTransfer1 : pnlTransfer2);
+            pnlTransferItems.revalidate(); pnlTransferItems.repaint();
+        });
     }
     public void setStats(int filesSent, int sending, int receiving) {
         ui(() -> {
@@ -1345,61 +1210,6 @@ private int statReceiving = 0;
     }
     public List<File> getPendingFiles() {
         return new ArrayList<>(pendingFiles);
-    }
-        public void startDemo() {
-        if (demoTimer != null) {
-            return;
-        }
-        int[] p = {68, 32};
-        boolean[] fin = {false, false};
-        slotBusy[1] = true;
-        slotBusy[2] = true;
-        addMyFileInfo("project_p2p.zip", "File", "7.1 MB", "(demo) project_p2p.zip");
-        statSending++;
-        statReceiving++;
-        updateStats();
-
-        demoTimer = new javax.swing.Timer(700, e -> {
-            if (!fin[0] && !transfer1Paused) {
-                p[0] = Math.min(100, p[0] + 4);
-            }
-            if (!fin[1] && !transfer2Stopped) {
-                p[1] = Math.min(100, p[1] + 6);
-            }
-            if (!fin[0]) {
-                showTransfer(1, "project_p2p.zip", true, p[0], String.format("%.1f MB / 7.1 MB", 7.1 * p[0] / 100), "PC-Quân");
-            }
-            if (!fin[1]) {
-                showTransfer(2, "IMG_0187.jpg", false, p[1], String.format("%.1f MB / 3.7 MB", 3.7 * p[1] / 100), "PC-Ngân");
-            }
-
-            if (!fin[0] && p[0] >= 100) {         
-                fin[0] = true;
-                statSending--;
-                statFilesDone++;
-                updateStats();
-            }
-            if (!fin[1] && transfer2Stopped) {       
-                fin[1] = true;
-                statReceiving--;
-                updateStats();
-            } else if (!fin[1] && p[1] >= 100) {     
-                fin[1] = true;
-                statReceiving--;
-                statFilesDone++;
-                updateStats();
-            }
-
-            if (fin[0] && fin[1]) {
-                demoTimer.stop();
-                demoTimer = null;
-                addLog("Đã hoàn tất tất cả tiến trình truyền file.");
-                Timer rel = new Timer(2200, ev -> { slotBusy[1] = false; slotBusy[2] = false; });
-                rel.setRepeats(false);
-                rel.start();
-            }
-        });
-        demoTimer.start();
     }
 
     // ------------------------------------------------------------------
@@ -1423,7 +1233,6 @@ private int statReceiving = 0;
     for (File f : files) {
         if (!pendingFiles.contains(f)) {
             pendingFiles.add(f);
-            startLocalTransfer(f);
         }
         addLog((f.isDirectory() ? "Đã chọn thư mục " : "Đã chọn file ") + f.getName());
         addMyFile(f);
@@ -1431,150 +1240,20 @@ private int statReceiving = 0;
     refreshShareList();
     listener.onFilesSelected(new ArrayList<>(pendingFiles));
 }
-    /** Tính tổng dung lượng file / thư mục. */
-    private static long sizeOf(File f) {
-        if (f.isFile()) {
-            return f.length();
-        }
-        long total = 0;
-        File[] children = f.listFiles();
-        if (children != null) {
-            for (File c : children) {
-                total += sizeOf(c);
-            }
-        }
-        return total;
-    }
-
-    /** Hiện file vừa chọn vào ô "Truyền tải hiện tại" và chạy tiến trình mô phỏng. */
-    private void startLocalTransfer(File f) {
-        final int slot = !slotBusy[1] ? 1 : (!slotBusy[2] ? 2 : 0);
-        if (slot == 0) {
-            addLog("Đã có 2 truyền tải đang chạy, chưa thể hiện thêm: " + f.getName());
-            return;
-        }
-        slotBusy[slot] = true;
-        statSending++;
-        updateStats();
-        final String name = f.getName();
-        final long total = sizeOf(f);
-
-        // Đặt ô về trống trước để reset trạng thái cũ (kể cả khi trùng tên file)
-        showTransfer(slot, "(trống)", true, 0, "", "—");
-        showTransfer(slot, name, true, 0, formatSize(0) + " / " + formatSize(total), "—");
-
-        double seconds = Math.max(3, Math.min(15, total / (5.0 * 1024 * 1024)));
-        final int steps = (int) (seconds * 10);
-        final int[] tick = {0};
-        final Timer[] t = new Timer[1];
-
-        t[0] = new Timer(100, e -> {
-            if (slot == 1 && transfer1Paused) {
-                return;                                  // đang tạm dừng thì đứng yên
-            }
-                        if (slot == 2 && transfer2Stopped) {         // đã bấm dừng thì hủy
-                t[0].stop();
-                slotBusy[slot] = false;
-                statSending--;
-                updateStats();
-                return;
-            }
-            tick[0]++;
-            int pct = Math.min(100, tick[0] * 100 / steps);
-            long done = total * pct / 100;
-            showTransfer(slot, name, true, pct,
-                    formatSize(done) + " / " + formatSize(total)
-                    + "  ·  " + String.format("00:00:%02d", tick[0] / 10), "—");
-             if (pct >= 100) {
-                t[0].stop();
-                statSending--;
-                statFilesDone++;
-                updateStats();
-                // giữ ô thêm 2,2s để hiệu ứng tự xóa ô (1,8s) không xóa nhầm ô của file mới
-                Timer rel = new Timer(2200, ev -> slotBusy[slot] = false);
-                rel.setRepeats(false);
-                rel.start();
-            }
-        });
-        t[0].start();
-    }
-        private final java.util.Set<String> downloading = new java.util.HashSet<>();
-
-    /** Đổi chữ "7.1 MB" thành số byte. */
-    private static long parseSize(String s) {
-        try {
-            String[] p = s.trim().split("\\s+");
-            double v = Double.parseDouble(p[0].replace(",", "."));
-            String u = p.length > 1 ? p[1].toUpperCase() : "B";
-            switch (u) {
-                case "KB": return (long) (v * 1024);
-                case "MB": return (long) (v * 1024 * 1024);
-                case "GB": return (long) (v * 1024 * 1024 * 1024);
-                default: return (long) v;
-            }
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    /** Mô phỏng tải 1 file từ máy khác: hiện ở ô Truyền tải hiện tại (chiều NHẬN). */
-    private void startLocalDownload(String fileName, String sizeText, String peerName) {
-        if (downloading.contains(fileName)) {
-            addLog("File " + fileName + " đang được tải rồi");
-            return;
-        }
-        final int slot = !slotBusy[1] ? 1 : (!slotBusy[2] ? 2 : 0);
-        if (slot == 0) {
-            addLog("Đã có 2 truyền tải đang chạy, hãy đợi rồi tải " + fileName);
-            return;
-        }
-        slotBusy[slot] = true;
-        downloading.add(fileName);
-        statReceiving++;
-        updateStats();
-
-        final long total = parseSize(sizeText);
-        showTransfer(slot, "(trống)", false, 0, "", "—");
-        showTransfer(slot, fileName, false, 0, formatSize(0) + " / " + formatSize(total), peerName);
-
-        double seconds = Math.max(3, Math.min(15, total / (5.0 * 1024 * 1024)));
-        final int steps = (int) (seconds * 10);
-        final int[] tick = {0};
-        final Timer[] t = new Timer[1];
-
-        t[0] = new Timer(100, e -> {
-            if (slot == 1 && transfer1Paused) {
-                return;
-            }
-            if (slot == 2 && transfer2Stopped) {
-                t[0].stop();
-                slotBusy[slot] = false;
-                downloading.remove(fileName);
-                statReceiving--;
-                updateStats();
-                addTransferRecord(fileName, "Nhận", peerName, "Đã dừng");
-                return;
-            }
-            tick[0]++;
-            int pct = Math.min(100, tick[0] * 100 / steps);
-            long done = total * pct / 100;
-            showTransfer(slot, fileName, false, pct,
-                    formatSize(done) + " / " + formatSize(total)
-                    + "  ·  " + String.format("00:00:%02d", tick[0] / 10), peerName);
-            if (pct >= 100) {
-                t[0].stop();
-                downloading.remove(fileName);
-                statReceiving--;
-                statFilesDone++;
-                updateStats();
-                Timer rel = new Timer(2200, ev -> slotBusy[slot] = false);
-                rel.setRepeats(false);
-                rel.start();
-            }
-        });
-        t[0].start();
-    }
     private void customizeUI() {
+        setNetworkAvailable(false);
+        lblLanAddr.setText("—");
+        for (int slot = 1; slot <= 2; slot++) {
+            final int targetSlot = slot;
+            RoundButton pause = slot == 1 ? btnTransfer1 : btnTransfer2;
+            pause.setIcon(null); pause.setText("Ⅱ"); pause.setToolTipText("Tạm dừng / tiếp tục");
+            JPanel wrapper = slot == 1 ? pnlTransfer1BtnWrap : pnlTransfer2BtnWrap;
+            wrapper.setLayout(new GridLayout(2, 1, 0, 4));
+            RoundButton cancel = new RoundButton();
+            cancel.setText("×"); cancel.setToolTipText("Dừng truyền tải, giữ tiến độ để tiếp tục sau");
+            cancel.addActionListener(e -> { if (slotBusy[targetSlot]) listener.onStop(targetSlot); });
+            wrapper.add(cancel);
+        }
         scrollPeers.setViewport(new javax.swing.JViewport() {
             @Override
             public void paint(Graphics g) {
@@ -1736,12 +1415,20 @@ private void refreshPeerCombos() {
         Object sel = cb.getSelectedItem();
         cb.removeAllItems();
         for (int i = 0; i < m.getRowCount(); i++) {
-            cb.addItem(String.valueOf(m.getValueAt(i, 0)));
+            cb.addItem(peerLabel(m, i));
         }
-        if (sel != null) {
+        if (sel != null && containsItem(cb, sel)) {
             cb.setSelectedItem(sel);
         }
     }
+}
+
+private static boolean containsItem(JComboBox<String> combo, Object value) {
+    for (int i = 0; i < combo.getItemCount(); i++) if (value.equals(combo.getItemAt(i))) return true;
+    return false;
+}
+private static String peerLabel(DefaultTableModel model, int row) {
+    return model.getValueAt(row, 0) + " (" + model.getValueAt(row, 1) + ":" + model.getValueAt(row, 2) + ")";
 }
 
 // ================= HÀM DỰNG GIAO DIỆN DÙNG CHUNG =================
@@ -1845,38 +1532,21 @@ private JPanel buildSearchPage() {
             addLog("Hãy nhập tên file cần tìm");
             return;
         }
-        searchModel.setRowCount(0);
+        clearSearchResults();
         addLog("Tìm kiếm file: " + kw);
-        int found = searchDemoFiles(kw);          // THÊM: dữ liệu mẫu
-        addLog("Tìm thấy " + found + " kết quả cho \"" + kw + "\"");
         listener.onSearchFile(kw);
     };
     btnSearch.addActionListener(e -> doSearch.run());
     txtSearch.addActionListener(e -> doSearch.run());
-     txtSearch.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-        private void update() {
-            String kw = txtSearch.getText().trim();
-            searchModel.setRowCount(0);
-            if (!kw.isEmpty()) {
-                searchDemoFiles(kw);
-            }
-        }
-        @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { update(); }
-        @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { update(); }
-        @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { update(); }
-    });
     btnDl.addActionListener(e -> {
         int r = t.getSelectedRow();
         if (r < 0) {
             addLog("Hãy chọn 1 file trong kết quả tìm kiếm");
             return;
         }
-        String file = String.valueOf(searchModel.getValueAt(r, 0));
-        String size = String.valueOf(searchModel.getValueAt(r, 1));
-        String peer = String.valueOf(searchModel.getValueAt(r, 2));
-        addLog("Yêu cầu tải " + file + " từ " + peer);
-        startLocalDownload(file, size, peer);     // THÊM: mô phỏng
-        listener.onDownloadFile(file, peer);    });
+        r = t.convertRowIndexToModel(r);
+        if (r < searchEntries.size()) listener.onDownloadRequested(searchEntries.get(r));
+    });
     return p;
 }
 
@@ -1943,7 +1613,7 @@ private void sharePending() {
     }
     DefaultTableModel m = (DefaultTableModel) tblPeers.getModel();
     for (int i = 0; i < m.getRowCount(); i++) {
-        if (name.equals(String.valueOf(m.getValueAt(i, 0)))) {
+        if (name.equals(peerLabel(m, i))) {
             int port = 0;
             try {
                 port = Integer.parseInt(String.valueOf(m.getValueAt(i, 2)).trim());
@@ -2013,14 +1683,6 @@ private void addMyFile(File f) {
     filesModel.addRow(new Object[]{f.getName(), f.isDirectory() ? "Thư mục" : "File",
         f.isDirectory() ? "—" : formatSize(f.length()), f.getAbsolutePath()});
 }
-private void addMyFileInfo(String name, String type, String size, String path) {
-    for (int i = 0; i < filesModel.getRowCount(); i++) {
-        if (path.equals(filesModel.getValueAt(i, 3))) {
-            return;
-        }
-    }
-    filesModel.addRow(new Object[]{name, type, size, path});
-}
 // ================= TRANG: TIN NHẮN =================
 private JPanel buildMessagesPage() {
     RoundPanel p = page("Tin nhắn", "Nhắn tin trực tiếp với máy khác trong mạng");
@@ -2066,7 +1728,6 @@ private JPanel buildMessagesPage() {
         if (text.isEmpty()) {
             return;
         }
-        addMessage("Tôi → " + peer, text);
         listener.onSendMessage(peer, text);
         txtMsg.setText("");
     };
@@ -2118,9 +1779,7 @@ private JPanel buildSettingsPage() {
             addLog("Tên máy không được để trống");
             return;
         }
-        lblPcName.setText(name);
         int port = (Integer) spnPort.getValue();
-        addLog("Đã lưu cài đặt: " + name + ", cổng " + port);
         listener.onSettingsChanged(name, port, new File(txtSetFolder.getText().trim()));
     });
     return p;
@@ -2144,31 +1803,44 @@ private void formRow(JPanel f, int y, String label, Component c) {
 
 // ================= API CHO PHẦN MẠNG GỌI VÀO =================
 /** Thêm 1 kết quả tìm kiếm vào bảng ở trang Tìm kiếm. *//** Thêm 1 kết quả tìm kiếm vào bảng ở trang Tìm kiếm. */
-public void addSearchResult(String fileName, String size, String peerName, String ip) {
-    ui(() -> searchModel.addRow(new Object[]{fileName, size, peerName, ip}));
+public void addSearchResult(SharedFile entry) {
+    ui(() -> {
+        searchEntries.add(entry);
+        searchModel.addRow(new Object[]{entry.manifest().fileName(), formatSize(entry.manifest().size()),
+            entry.peer().getPeerName(), entry.peer().key()});
+    });
 }
-private static final String[][] DEMO_FILES = {
-    {"project_p2p.zip", "7.1 MB", "PC-Quân", "192.168.1.8"},
-    {"IMG_0187.jpg", "3.7 MB", "PC-Ngân", "192.168.1.5"},
-    {"bao_cao_mang_may_tinh.docx", "1.2 MB", "Laptop-01", "192.168.1.15"},
-    {"bai_giang_java_swing.pdf", "5.4 MB", "PC-Hoàng", "192.168.1.9"},
-    {"slide_p2p.pptx", "2.8 MB", "PC-Ngân", "192.168.1.5"},
-    {"IMG_0192.jpg", "4.1 MB", "Laptop-01", "192.168.1.15"},
-    {"nhac_demo.mp3", "6.3 MB", "PC-Quân", "192.168.1.8"},
-    {"project_final.rar", "12.6 MB", "PC-Hoàng", "192.168.1.9"}
-};
+public void clearSearchResults() { ui(() -> { searchEntries.clear(); searchModel.setRowCount(0); }); }
 
-/** Tìm trong kho mẫu theo từ khóa (không phân biệt hoa thường), trả về số kết quả. */
-private int searchDemoFiles(String kw) {
-    String k = kw.toLowerCase();
-    int n = 0;
-    for (String[] f : DEMO_FILES) {
-        if (f[0].toLowerCase().contains(k)) {
-            addSearchResult(f[0], f[1], f[2], f[3]);
-            n++;
+public void setPeers(List<Peer> peers) {
+    ui(() -> {
+        DefaultTableModel model = (DefaultTableModel) tblPeers.getModel();
+        int selected = tblPeers.getSelectedRow();
+        String key = selected < 0 ? "" : model.getValueAt(selected, 1) + ":" + model.getValueAt(selected, 2);
+        model.setRowCount(0);
+        for (Peer peer : peers) {
+            if (peer.isOnline()) {
+                model.addRow(new Object[]{peer.getPeerName(), peer.getIpAddress(), String.valueOf(peer.getTcpPort()), "Online", "Vừa hoạt động"});
+                if (peer.key().equals(key)) tblPeers.setRowSelectionInterval(model.getRowCount() - 1, model.getRowCount() - 1);
+            }
         }
-    }
-    return n;
+        refreshPeerCount(); refreshPeerCombos();
+    });
+}
+
+public void setLocalSettings(String name, int port, File folder, String ip) {
+    ui(() -> {
+        lblPcName.setText(name); txtSetName.setText(name); spnPort.setValue(port);
+        txtSetFolder.setText(folder.getAbsolutePath()); lblLanAddr.setText(ip + " : " + port);
+    });
+}
+public void setNetworkAvailable(boolean available) {
+    ui(() -> {
+        lblLanTitle.setText(available ? "Dịch vụ chia sẻ đang hoạt động" : "Dịch vụ mạng chưa khởi động");
+        lblLanDesc.setText(available ? "Các máy trong LAN có thể kết nối với bạn" : "Xem nhật ký để kiểm tra trạng thái kết nối");
+        lblPcState.setText(available ? "Online" : "Offline");
+        lblLanDot.setForeground(available ? new Color(35, 160, 100) : new Color(160, 160, 160));
+    });
 }
 /** Hiện 1 tin nhắn (của mình hoặc của máy khác) trong trang Tin nhắn. */
 public void addMessage(String from, String text) {
@@ -2347,8 +2019,7 @@ private void showAllLogs() {
     }
 
     /**
-     * Chạy riêng giao diện (có dữ liệu demo chạy thử). Khi ghép với phần mạng,
-     * dùng P2pFileSharing.main() để mở giao diện không demo.
+     * Chạy riêng giao diện. Dùng P2pFileSharing.main() để bật các dịch vụ mạng.
      */
     public static void main(String args[]) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
@@ -2356,7 +2027,6 @@ private void showAllLogs() {
         java.awt.EventQueue.invokeLater(() -> {
             MainFrameUI f = new MainFrameUI();
             f.setVisible(true);
-            // f.startDemo(); // Tắt demo ảo để dùng cho dữ liệu mạng thật
         });
     }
 
