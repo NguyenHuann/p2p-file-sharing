@@ -1,37 +1,110 @@
 package com.mycompany.p2pfilesharing.network.tcp;
 
-import com.mycompany.p2pfilesharing.model.*;
-import java.io.*;
+import com.mycompany.p2pfilesharing.model.FileManifest;
+import com.mycompany.p2pfilesharing.model.Peer;
+import com.mycompany.p2pfilesharing.model.SharedFile;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.Socket;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** Các yêu cầu TCP ngắn chạy ngoài luồng giao diện. */
+/**
+ * Các yêu cầu TCP ngắn gửi tới máy ngang hàng: tìm kiếm file (SEARCH) và nhắn tin (MESSAGE).
+ */
 public final class PeerClient {
-    private PeerClient() { }
+
+    /** Cờ hủy gọn giúp đóng ngay socket đang chờ khi người dùng bấm dừng tìm nguồn. */
+    public static final class CancelFlag {
+        private volatile boolean cancelled;
+        private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
+
+        public void track(Socket socket) throws IOException {
+            sockets.add(socket);
+            if (cancelled) {
+                release(socket);
+                throw new InterruptedIOException("Đã hủy thao tác");
+            }
+        }
+
+        public void release(Socket socket) {
+            sockets.remove(socket);
+            FileReceiver.closeQuietly(socket);
+        }
+
+        public void cancel() {
+            cancelled = true;
+            for (Socket socket : sockets) {
+                release(socket);
+            }
+        }
+
+        public boolean isCancelled() {
+            return cancelled;
+        }
+    }
+
+    private PeerClient() {
+    }
+
     public static List<SharedFile> search(Peer peer, String keyword) throws IOException {
         return search(peer, keyword, null);
     }
-    public static List<SharedFile> search(Peer peer, String keyword, TransferControl control) throws IOException {
-        Socket connection = TransferProtocol.connect(peer.getIpAddress(), peer.getTcpPort());
-        if (control != null) control.track(connection);
+
+    public static List<SharedFile> search(Peer peer, String keyword, CancelFlag cancelFlag) throws IOException {
+        Socket connection = FileReceiver.connect(peer.getIpAddress(), peer.getTcpPort());
+        if (cancelFlag != null) {
+            cancelFlag.track(connection);
+        }
         try (Socket socket = connection;
              DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
              DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()))) {
-            TransferProtocol.command(out, "SEARCH"); out.writeUTF(keyword); out.flush();
-            TransferProtocol.requireReady(in); int count = in.readInt();
-            if (count < 0 || count > 500) throw new IOException("Số kết quả tìm kiếm không hợp lệ");
-            List<SharedFile> results = new ArrayList<>();
-            for (int i = 0; i < count; i++) results.add(new SharedFile(FileManifest.read(in), peer));
-            return results;
-        } finally { if (control != null) control.release(connection); }
-    }
-    public static void sendMessage(Peer peer, String sender, String text) throws IOException {
-        try (Socket socket = TransferProtocol.connect(peer.getIpAddress(), peer.getTcpPort());
-             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
-             DataInputStream in = new DataInputStream(socket.getInputStream())) {
-            TransferProtocol.command(out, "MESSAGE"); out.writeUTF(sender); out.writeUTF(text); out.flush();
+
+            FileReceiver.sendCommand(out, "SEARCH");
+            out.writeUTF(keyword);
+            out.flush();
+
             String status = in.readUTF();
-            if (!"SUCCESS".equals(status)) throw new IOException(status);
+            if (!"READY".equals(status)) {
+                throw new IOException("Peer trả về: " + status);
+            }
+
+            int count = in.readInt();
+            if (count < 0 || count > 500) {
+                throw new IOException("Số kết quả tìm kiếm không hợp lệ");
+            }
+            List<SharedFile> results = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                results.add(new SharedFile(FileManifest.read(in), peer));
+            }
+            return results;
+        } finally {
+            if (cancelFlag != null) {
+                cancelFlag.release(connection);
+            }
+        }
+    }
+
+    public static void sendMessage(Peer peer, String sender, String text) throws IOException {
+        try (Socket socket = FileReceiver.connect(peer.getIpAddress(), peer.getTcpPort());
+             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+             DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()))) {
+
+            FileReceiver.sendCommand(out, "MESSAGE");
+            out.writeUTF(sender);
+            out.writeUTF(text);
+            out.flush();
+
+            String status = in.readUTF();
+            if (!"SUCCESS".equals(status)) {
+                throw new IOException(status);
+            }
         }
     }
 }

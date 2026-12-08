@@ -140,7 +140,7 @@ class GuiRegressionTest {
             Thread server = new Thread(() -> {
                 try {
                     Socket socket = slow.accept(); connection.set(socket); DataInputStream in = new DataInputStream(socket.getInputStream());
-                    assertEquals(TransferProtocol.VERSION, in.readUTF()); assertEquals("SEARCH", in.readUTF()); in.readUTF();
+                    assertEquals(FileReceiver.PROTOCOL_VERSION, in.readUTF()); assertEquals("SEARCH", in.readUTF()); in.readUTF();
                     queried.countDown(); releaseServer.await(10, TimeUnit.SECONDS);
                 } catch (IOException | InterruptedException ignored) { }
             }); server.setDaemon(true); server.start();

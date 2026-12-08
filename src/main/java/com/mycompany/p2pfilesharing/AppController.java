@@ -28,7 +28,7 @@ public final class AppController implements MainFrameListener, AutoCloseable {
     private final AtomicInteger catalogVersion = new AtomicInteger(), searchVersion = new AtomicInteger();
     private volatile boolean cancelBatch, closed;
     private volatile Thread sendThread;
-    private volatile TransferControl downloadPreparation;
+    private volatile PeerClient.CancelFlag downloadPreparation;
     private final Object admission = new Object();
 
     public AppController(MainFrameUI ui, AppSettings settings, int udpPort, Path settingsFile) throws IOException {
@@ -161,7 +161,7 @@ public final class AppController implements MainFrameListener, AutoCloseable {
         });
     }
     @Override public void onDownloadRequested(SharedFile selected) {
-        TransferControl preparation = new TransferControl() { };
+        PeerClient.CancelFlag preparation = new PeerClient.CancelFlag();
         synchronized (admission) {
             if (closed || !receiving.compareAndSet(false, true)) { ui.addLog("Đang có một lượt nhận/tải; hãy đợi hoặc dừng trước."); return; }
             downloadPreparation = preparation;
@@ -187,7 +187,7 @@ public final class AppController implements MainFrameListener, AutoCloseable {
                 transfer.run();
             } catch (Exception e) { ui.failTransfer(2, selected.manifest().fileName(), e.getMessage(), preparation.isCancelled()); }
             finally {
-                preparation.stop();
+                preparation.cancel();
                 synchronized (admission) { downloader = null; downloadPreparation = null; receiving.set(false); }
             }
         });
@@ -207,8 +207,8 @@ public final class AppController implements MainFrameListener, AutoCloseable {
             else { Thread thread = sendThread; if (thread != null) thread.interrupt(); ui.clearTransfer(1); }
         } else {
             synchronized (admission) {
-                TransferControl preparation = downloadPreparation;
-                if (preparation != null) preparation.stop();
+                PeerClient.CancelFlag preparation = downloadPreparation;
+                if (preparation != null) preparation.cancel();
                 MultiSourceDownloader transfer = downloader;
                 if (transfer != null) transfer.stop();
                 else if (preparation == null && receiver != null) receiver.cancelCurrentTransfer();
@@ -248,7 +248,7 @@ public final class AppController implements MainFrameListener, AutoCloseable {
     @Override public void close() {
         closed = true; cancelBatch = true;
         ui.setNetworkAvailable(false);
-        if (downloadPreparation != null) downloadPreparation.stop();
+        if (downloadPreparation != null) downloadPreparation.cancel();
         broadcastSender.stop(); broadcastReceiver.stop();
         if (sender != null) sender.stop(); if (downloader != null) downloader.stop(); if (receiver != null) receiver.stop();
         outgoing.shutdownNow(); catalog.shutdownNow(); background.shutdownNow();
