@@ -95,7 +95,6 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
         pnlSidebar = new javax.swing.JPanel();
         pnlSideTop = new javax.swing.JPanel();
         pnlLogo = new javax.swing.JPanel();
-        lblLogo = new javax.swing.JLabel();
         lblAppName = new javax.swing.JLabel();
         pnlProfile = new javax.swing.JPanel();
         lblAvatar = new javax.swing.JLabel();
@@ -109,16 +108,12 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
         btnMenuShare = new com.mycompany.p2pfilesharing.gui.RoundButton();
         btnMenuTransfer = new com.mycompany.p2pfilesharing.gui.RoundButton();
         btnMenuSettings = new com.mycompany.p2pfilesharing.gui.RoundButton();
-        pnlSideBottom = new javax.swing.JPanel();
-        lblNetworkName = new javax.swing.JLabel();
-        lblNetworkTag = new javax.swing.JLabel();
         pnlContent = new javax.swing.JPanel();
         pnlTopBar = new javax.swing.JPanel();
         pnlTabs = new javax.swing.JPanel();
         btnTabOverview = new com.mycompany.p2pfilesharing.gui.RoundButton();
         btnTabFiles = new com.mycompany.p2pfilesharing.gui.RoundButton();
         btnTabMessages = new com.mycompany.p2pfilesharing.gui.RoundButton();
-        lblBell = new javax.swing.JLabel();
         pnlBody = new javax.swing.JPanel();
         pnlTop = new javax.swing.JPanel();
         pnlLeft = new javax.swing.JPanel();
@@ -216,24 +211,20 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
         setTitle("P2P File Share");
 
         pnlSidebar.setBackground(new java.awt.Color(241, 243, 253));
-        pnlSidebar.setPreferredSize(new java.awt.Dimension(215, 720));
         pnlSidebar.setBorder(javax.swing.BorderFactory.createEmptyBorder(18, 12, 14, 12));
+        pnlSidebar.setPreferredSize(new java.awt.Dimension(215, 720));
         pnlSidebar.setLayout(new java.awt.BorderLayout(0, 14));
 
         pnlSideTop.setOpaque(false);
         pnlSideTop.setLayout(new java.awt.BorderLayout(0, 10));
 
-        pnlLogo.setOpaque(false);
         pnlLogo.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 4, 6, 0));
+        pnlLogo.setOpaque(false);
         pnlLogo.setLayout(new java.awt.BorderLayout(8, 0));
-
-        lblLogo.setFont(new java.awt.Font("Segoe UI", 1, 22)); // NOI18N
-        lblLogo.setForeground(new java.awt.Color(82, 81, 234));
-        lblLogo.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/mycompany/p2pfilesharing/gui/icons/logo.png"))); // NOI18N
-        pnlLogo.add(lblLogo, java.awt.BorderLayout.WEST);
 
         lblAppName.setFont(new java.awt.Font("Segoe UI", 1, 15)); // NOI18N
         lblAppName.setForeground(new java.awt.Color(30, 35, 71));
+        lblAppName.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         lblAppName.setText("P2P File Share");
         pnlLogo.add(lblAppName, java.awt.BorderLayout.CENTER);
 
@@ -270,8 +261,8 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
 
         pnlSidebar.add(pnlSideTop, java.awt.BorderLayout.NORTH);
 
-        pnlMenuWrap.setOpaque(false);
         pnlMenuWrap.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 0, 0, 0));
+        pnlMenuWrap.setOpaque(false);
         pnlMenuWrap.setLayout(new java.awt.BorderLayout());
 
         pnlMenu.setOpaque(false);
@@ -289,17 +280,17 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
         btnMenuHome.setIconTextGap(14);
         pnlMenu.add(btnMenuHome);
 
-        btnMenuSearch.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
-        btnMenuSearch.setForeground(new java.awt.Color(30, 35, 71));
         btnMenuSearch.setBackground(new java.awt.Color(223, 225, 254));
+        btnMenuSearch.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 16, 0, 0));
+        btnMenuSearch.setForeground(new java.awt.Color(30, 35, 71));
+        btnMenuSearch.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/mycompany/p2pfilesharing/gui/icons/menu_search.png"))); // NOI18N
         btnMenuSearch.setText("Tìm kiếm file");
         btnMenuSearch.setArc(16);
         btnMenuSearch.setFilled(false);
+        btnMenuSearch.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         btnMenuSearch.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
-        btnMenuSearch.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 16, 0, 0));
-        btnMenuSearch.setPreferredSize(new java.awt.Dimension(0, 42));
-        btnMenuSearch.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/mycompany/p2pfilesharing/gui/icons/menu_search.png"))); // NOI18N
         btnMenuSearch.setIconTextGap(14);
+        btnMenuSearch.setPreferredSize(new java.awt.Dimension(0, 42));
         pnlMenu.add(btnMenuSearch);
 
         btnMenuShare.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
@@ -346,33 +337,15 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
 
         pnlSidebar.add(pnlMenuWrap, java.awt.BorderLayout.CENTER);
 
-        pnlSideBottom.setOpaque(false);
-        pnlSideBottom.setPreferredSize(new java.awt.Dimension(0, 56));
-        pnlSideBottom.setLayout(new java.awt.GridLayout(2, 1));
-
-        lblNetworkName.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
-        lblNetworkName.setForeground(new java.awt.Color(30, 35, 71));
-        lblNetworkName.setText("P2P Network");
-        lblNetworkName.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        pnlSideBottom.add(lblNetworkName);
-
-        lblNetworkTag.setFont(new java.awt.Font("Segoe UI", 0, 10)); // NOI18N
-        lblNetworkTag.setForeground(new java.awt.Color(107, 113, 148));
-        lblNetworkTag.setText("Share  •  Connect  •  Together");
-        lblNetworkTag.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        pnlSideBottom.add(lblNetworkTag);
-
-        pnlSidebar.add(pnlSideBottom, java.awt.BorderLayout.SOUTH);
-
         getContentPane().add(pnlSidebar, java.awt.BorderLayout.WEST);
 
         pnlContent.setBackground(new java.awt.Color(239, 241, 250));
-        pnlContent.setPreferredSize(new java.awt.Dimension(1065, 720));
         pnlContent.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 16, 16, 16));
+        pnlContent.setPreferredSize(new java.awt.Dimension(1065, 720));
         pnlContent.setLayout(new java.awt.BorderLayout(0, 10));
 
-        pnlTopBar.setOpaque(false);
         pnlTopBar.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        pnlTopBar.setOpaque(false);
         pnlTopBar.setLayout(new java.awt.BorderLayout());
 
         pnlTabs.setOpaque(false);
@@ -408,13 +381,6 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
         pnlTabs.add(btnTabMessages);
 
         pnlTopBar.add(pnlTabs, java.awt.BorderLayout.WEST);
-
-        lblBell.setFont(new java.awt.Font("Segoe UI", 0, 16)); // NOI18N
-        lblBell.setForeground(new java.awt.Color(30, 35, 71));
-        lblBell.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        lblBell.setPreferredSize(new java.awt.Dimension(44, 36));
-        lblBell.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/mycompany/p2pfilesharing/gui/icons/bell.png"))); // NOI18N
-        pnlTopBar.add(lblBell, java.awt.BorderLayout.EAST);
 
         pnlContent.add(pnlTopBar, java.awt.BorderLayout.NORTH);
 
@@ -696,8 +662,8 @@ private final List<SharedFile> searchEntries = new ArrayList<>();
 
         pnlTop.add(pnlLeft, java.awt.BorderLayout.CENTER);
 
-        pnlTransfers.setPreferredSize(new java.awt.Dimension(300, 0));
         pnlTransfers.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        pnlTransfers.setPreferredSize(new java.awt.Dimension(300, 0));
         pnlTransfers.setLayout(new java.awt.BorderLayout(0, 10));
 
         pnlTransfersTitle.setOpaque(false);
@@ -2048,7 +2014,6 @@ private void showAllLogs() {
     private com.mycompany.p2pfilesharing.gui.RoundButton btnTransfer2;
     private javax.swing.JLabel lblAppName;
     private javax.swing.JLabel lblAvatar;
-    private javax.swing.JLabel lblBell;
     private javax.swing.JLabel lblDropIcon;
     private javax.swing.JLabel lblDropOr;
     private javax.swing.JLabel lblDropText;
@@ -2059,9 +2024,6 @@ private void showAllLogs() {
     private javax.swing.JLabel lblLogAll;
     private javax.swing.JLabel lblLogIcon;
     private javax.swing.JLabel lblLogTitle;
-    private javax.swing.JLabel lblLogo;
-    private javax.swing.JLabel lblNetworkName;
-    private javax.swing.JLabel lblNetworkTag;
     private javax.swing.JLabel lblPcName;
     private javax.swing.JLabel lblPcState;
     private javax.swing.JLabel lblPeersCount;
@@ -2116,7 +2078,6 @@ private void showAllLogs() {
     private javax.swing.JPanel pnlPeersTitle;
     private javax.swing.JPanel pnlProfile;
     private javax.swing.JPanel pnlProfileText;
-    private javax.swing.JPanel pnlSideBottom;
     private javax.swing.JPanel pnlSideTop;
     private javax.swing.JPanel pnlSidebar;
     private com.mycompany.p2pfilesharing.gui.RoundPanel pnlStatFiles;
